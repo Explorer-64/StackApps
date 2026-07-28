@@ -1,7 +1,7 @@
 # BLUEPRINT: StackApps MCP Gateway [x402]
-# Version: 1.6.0
+# Version: 1.6.1
 # URL: https://mcp.stackapps.app
-# Updated: 2026-07-23
+# Updated: 2026-07-28
 
 ## IDENTITY
 name: StackApps MCP Gateway
@@ -35,6 +35,7 @@ capabilities:
   - setup-wallet-profile-stackbill: Activate permanent StackBill account from first-payment profile token — free
   - get-wallet-profile-dicta: Look up temp vs permanent Dicta-Notes wallet profile — free
   - setup-wallet-profile-dicta: Activate permanent Dicta-Notes account from first-payment profile token — free
+  - decline-wallet-profile-dicta: Permanently delete Dicta-Notes profile + stored transcripts — free (destructive)
   - recover-wallet-profile-dicta: Recover lost Dicta-Notes API key by wallet signature — free
   - list-dicta-transcripts: List stored transcripts for this wallet (requires Dicta API key) — free
   - get-dicta-transcript: Fetch a stored transcript by id (requires Dicta API key) — free
@@ -128,23 +129,36 @@ activate-endpoint: POST https://dicta-notes.com/routes/x402/profile/activate
     if omitted. rotate_api_key=True on setup_wallet_profile_dicta issues a fresh key without
     the old one. recover_wallet_profile_dicta also re-issues the API key by wallet signature alone.
 paper-plan: If setup_wallet_profile_dicta is never called, the temp account auto-deletes
-  after 60 days. Next transcribe payment from same wallet starts a fresh 60-day window.
+  after 60 days. Next transcribe payment from same wallet starts a fresh 60-day window
+  (refresh: each successful paid call while status is temp resets expires_at to 60 days
+  from that payment, not just the first).
 stored-transcripts: Pass store=True on dicta_transcribe_audio or dicta_transcribe_long_audio
   to keep the transcript for 60 days. list_dicta_transcripts / get_dicta_transcript require
   the Dicta API key from a prior paid call, setup, or recover.
+opt-out: Pass create_profile=False on either transcribe tool to send X-Dicta-Profile: none —
+  skips temp wallet-profile creation entirely for that call (also disables store, since
+  storage is keyed by wallet profile).
+decline: decline_wallet_profile_dicta permanently deletes the profile and all stored
+  transcripts for that wallet via a signed decline message; payment/settlement records
+  are retained. Irreversible — only call after explicit human confirmation.
+human-setup-required: dicta-notes.com's own blueprint states agents MUST show
+  https://dicta-notes.com/x402-account to the human after the first temp payment — the
+  human cannot see response headers, so without this the temp account (and any stored
+  transcripts) can silently expire in 60 days with no other warning. stackapps-suite-mcp
+  surfaces this via the profile-setup note appended to transcribe results on first payment.
 
 ## MCP
 server: stackapps-suite-mcp
 preferred-transport: stdio
 http-transport: discovery only — https://mcp.stackapps.app serves blueprint.txt; paid tools
   require local stdio with WALLET_PRIVATE_KEY. Do not use HTTP MCP on Cloud Run.
-install: claude mcp add stackapps-suite -- uvx --from https://github.com/Explorer-64/StackApps/releases/download/stackapps-suite-mcp-v0.1.9/stackapps_suite_mcp-0.1.9-py3-none-any.whl stackapps-suite-mcp --wallet-key 0x...
+install: claude mcp add stackapps-suite -- uvx --from https://github.com/Explorer-64/StackApps/releases/download/stackapps-suite-mcp-v0.1.10/stackapps_suite_mcp-0.1.10-py3-none-any.whl stackapps-suite-mcp --wallet-key 0x...
 package: self-hosted (not on PyPI) — GitHub Release asset, see install line above
 requirements: uv/uvx installed (https://docs.astral.sh/uv/). Python 3.11–3.12.
   EVM wallet private key. USDC on Base mainnet in that wallet.
 
 ### TRANSPORT (stdio)
-command: uvx --from https://github.com/Explorer-64/StackApps/releases/download/stackapps-suite-mcp-v0.1.9/stackapps_suite_mcp-0.1.9-py3-none-any.whl stackapps-suite-mcp --wallet-key 0x...
+command: uvx --from https://github.com/Explorer-64/StackApps/releases/download/stackapps-suite-mcp-v0.1.10/stackapps_suite_mcp-0.1.10-py3-none-any.whl stackapps-suite-mcp --wallet-key 0x...
 note: Runs as a local stdio process. Use WALLET_PRIVATE_KEY env var rather than
   passing the key on the command line. The version segment in the release URL must
   match a real tagged release — bump it on every version, it is not resolved for you.
@@ -165,10 +179,11 @@ create_invoice | recipient_name, recipient_address, line_items, output_path, sen
 get_wallet_profile_imagcon | (none) | Look up temp vs permanent Imagcon wallet profile (free) | source: imagcon.app
 setup_wallet_profile_imagcon | name, terms_confirmed, profile_token, company_name, tax_id, rotate_api_key | Activate permanent Imagcon account or rotate API key (free) | source: imagcon.app
 setup_wallet_profile_stackbill | name, terms_confirmed, profile_token, company_name, tax_id, address | Activate permanent StackBill account from first-payment profile token (free) | source: stackbill.app
-dicta_transcribe_audio | audio_url, store | Transcribe short audio (up to 15 min, 100 MB) — diarized JSON ($0.10 USDC) | source: dicta-notes.com
-dicta_transcribe_long_audio | audio_url, store | Transcribe long-form audio (up to 2 hours, 400 MB) — diarized JSON ($0.59 USDC) | source: dicta-notes.com
+dicta_transcribe_audio | audio_url, store, create_profile | Transcribe short audio (up to 15 min, 100 MB) — diarized JSON ($0.10 USDC) | source: dicta-notes.com
+dicta_transcribe_long_audio | audio_url, store, create_profile | Transcribe long-form audio (up to 2 hours, 400 MB) — diarized JSON ($0.59 USDC) | source: dicta-notes.com
 get_wallet_profile_dicta | (none) | Look up temp vs permanent Dicta-Notes wallet profile (free) | source: dicta-notes.com
 setup_wallet_profile_dicta | name, terms_confirmed, profile_token, rotate_api_key | Activate permanent Dicta-Notes account or rotate API key (free) | source: dicta-notes.com
+decline_wallet_profile_dicta | profile_token | Permanently delete profile + stored transcripts, signed decline (free, destructive) | source: dicta-notes.com
 recover_wallet_profile_dicta | profile_token | Recover lost Dicta-Notes API key by wallet signature (free) | source: dicta-notes.com
 list_dicta_transcripts | limit | List stored transcripts for this wallet (free; requires Dicta API key) | source: dicta-notes.com
 get_dicta_transcript | transcript_id | Fetch a stored transcript by id (free; requires Dicta API key) | source: dicta-notes.com
@@ -190,7 +205,8 @@ prices:
   - $0.59 USDC: dicta_transcribe_long_audio
   - free: resize_generated_image, get_wallet_profile_imagcon, setup_wallet_profile_imagcon,
     setup_wallet_profile_stackbill, get_wallet_profile_dicta, setup_wallet_profile_dicta,
-    recover_wallet_profile_dicta, list_dicta_transcripts, get_dicta_transcript (no x402 charge)
+    decline_wallet_profile_dicta, recover_wallet_profile_dicta, list_dicta_transcripts,
+    get_dicta_transcript (no x402 charge)
 client-safety: The server refuses to sign any payment challenge that does not pay
   the StackApps suite wallet, or that exceeds the per-call cap ($0.59 USDC by
   default; override with STACKAPPS_MAX_USD_PER_CALL). The default cap covers
@@ -222,7 +238,7 @@ client-safety: The server refuses to sign any payment challenge that does not pa
 ### CLIENT-CONFIGS
 
 #### Claude Code (CLI)
-claude mcp add stackapps-suite -- uvx --from https://github.com/Explorer-64/StackApps/releases/download/stackapps-suite-mcp-v0.1.9/stackapps_suite_mcp-0.1.9-py3-none-any.whl stackapps-suite-mcp --wallet-key 0x...
+claude mcp add stackapps-suite -- uvx --from https://github.com/Explorer-64/StackApps/releases/download/stackapps-suite-mcp-v0.1.10/stackapps_suite_mcp-0.1.10-py3-none-any.whl stackapps-suite-mcp --wallet-key 0x...
 
 #### Claude Code / Cursor / Windsurf / Cline (JSON)
 {
@@ -231,7 +247,7 @@ claude mcp add stackapps-suite -- uvx --from https://github.com/Explorer-64/Stac
       "command": "uvx",
       "args": [
         "--from",
-        "https://github.com/Explorer-64/StackApps/releases/download/stackapps-suite-mcp-v0.1.9/stackapps_suite_mcp-0.1.9-py3-none-any.whl",
+        "https://github.com/Explorer-64/StackApps/releases/download/stackapps-suite-mcp-v0.1.10/stackapps_suite_mcp-0.1.10-py3-none-any.whl",
         "stackapps-suite-mcp",
         "--wallet-key", "0x..."
       ]
@@ -707,6 +723,12 @@ input:
     required: false
     default: false
     description: When true, keep the transcript for 60 days (retrievable via list/get tools).
+  - name: create_profile
+    type: boolean
+    required: false
+    default: true
+    description: Set false to send X-Dicta-Profile:none, opting out of the anonymous
+      60-day temp wallet profile entirely for this call. Also disables store.
 output:
   - type: json
     description: Transcript JSON with segments, speakers, duration, and language labels.
@@ -734,6 +756,12 @@ input:
     required: false
     default: false
     description: When true, keep the transcript for 60 days (retrievable via list/get tools).
+  - name: create_profile
+    type: boolean
+    required: false
+    default: true
+    description: Set false to send X-Dicta-Profile:none, opting out of the anonymous
+      60-day temp wallet profile entirely for this call. Also disables store.
 output:
   - type: json
     description: Transcript JSON with segments, speakers, duration, and language labels.
@@ -793,6 +821,27 @@ source: dicta-notes.com/routes/x402/profile/activate
 
 ### MCP
 tool: setup_wallet_profile_dicta
+
+## CAPABILITY: decline-wallet-profile-dicta
+description: Permanently delete the Dicta-Notes wallet profile and all stored transcripts
+  for this wallet, via a signed decline message (EIP-191, ±300s window, signed automatically).
+  Irreversible — payment/settlement records are retained, but the profile and any stored
+  transcripts are deleted. Only call this after explicit human confirmation.
+input:
+  - name: profile_token
+    type: string
+    required: false
+    description: tok_... token from first x402 payment to dicta-notes.com. Defaults to
+      the session token if omitted.
+output:
+  - type: string
+    description: Confirmation that the profile and stored transcripts were deleted.
+auth-required: false
+payment: free (no x402 charge)
+source: dicta-notes.com/routes/x402/profile/decline
+
+### MCP
+tool: decline_wallet_profile_dicta
 
 ## CAPABILITY: recover-wallet-profile-dicta
 description: Recover a lost Dicta-Notes API key by wallet signature alone — no old key

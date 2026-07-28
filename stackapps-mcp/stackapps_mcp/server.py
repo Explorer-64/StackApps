@@ -384,20 +384,20 @@ def setup_wallet_profile_stackbill(
 
 
 @mcp.tool()
-def dicta_transcribe_audio(audio_url: str, store: bool = False) -> str:
-    """Transcribe short audio (voicemail, call recording, memo, podcast clip — up to 15 min, 100 MB) via the Dicta-Notes x402 endpoint. Costs $0.10 USDC. Returns diarized, timestamped transcript JSON; any spoken language is auto-detected and labeled per segment. Set store=True to keep the transcript for 60 days, retrievable later with list_dicta_transcripts / get_dicta_transcript. For recordings over 15 minutes use dicta_transcribe_long_audio."""
+def dicta_transcribe_audio(audio_url: str, store: bool = False, create_profile: bool = True) -> str:
+    """Transcribe short audio (voicemail, call recording, memo, podcast clip — up to 15 min, 100 MB) via the Dicta-Notes x402 endpoint. Costs $0.10 USDC. Returns diarized, timestamped transcript JSON; any spoken language is auto-detected and labeled per segment. Set store=True to keep the transcript for 60 days, retrievable later with list_dicta_transcripts / get_dicta_transcript. Set create_profile=False to opt out of the anonymous 60-day temp wallet profile entirely (also disables store). For recordings over 15 minutes use dicta_transcribe_long_audio."""
     import json as _json
 
-    result, extra = _require_dicta().transcribe(audio_url, store=store)
+    result, extra = _require_dicta().transcribe(audio_url, store=store, create_profile=create_profile)
     return _json.dumps(result, indent=2) + _dicta_profile_note(extra)
 
 
 @mcp.tool()
-def dicta_transcribe_long_audio(audio_url: str, store: bool = False) -> str:
-    """Transcribe long-form audio (meetings, interviews, hearings — up to 2 hours, 400 MB) via the Dicta-Notes x402 endpoint. Costs $0.59 USDC. Returns diarized, timestamped transcript JSON; no other x402 transcription endpoint accepts recordings this long. Set store=True to keep the transcript for 60 days. This is a synchronous call — a 2-hour file can take 15-30 minutes to process, so the caller must be prepared to hold the connection open."""
+def dicta_transcribe_long_audio(audio_url: str, store: bool = False, create_profile: bool = True) -> str:
+    """Transcribe long-form audio (meetings, interviews, hearings — up to 2 hours, 400 MB) via the Dicta-Notes x402 endpoint. Costs $0.59 USDC. Returns diarized, timestamped transcript JSON; no other x402 transcription endpoint accepts recordings this long. Set store=True to keep the transcript for 60 days. Set create_profile=False to opt out of the anonymous 60-day temp wallet profile entirely (also disables store). This is a synchronous call — a 2-hour file can take 15-30 minutes to process, so the caller must be prepared to hold the connection open."""
     import json as _json
 
-    result, extra = _require_dicta().transcribe_long(audio_url, store=store)
+    result, extra = _require_dicta().transcribe_long(audio_url, store=store, create_profile=create_profile)
     return _json.dumps(result, indent=2) + _dicta_profile_note(extra)
 
 
@@ -445,6 +445,20 @@ def setup_wallet_profile_dicta(
     if result.get("api_key"):
         parts.append("A new API key was issued and stored in session (not shown here).")
     return " ".join(parts)
+
+
+@mcp.tool()
+def decline_wallet_profile_dicta(profile_token: str | None = None) -> str:
+    """Permanently delete the Dicta-Notes wallet profile and all stored transcripts for this wallet. Requires a wallet signature (signed automatically). This cannot be undone — payment/settlement records are retained, but the profile and any stored transcripts are deleted. Only call this after explicit human confirmation."""
+    client = _require_dicta()
+    token = profile_token or client.profile_token
+    if not token:
+        raise ValueError(
+            "No profile token available. Complete a paid Dicta transcribe call first or pass "
+            "profile_token from secure storage."
+        )
+    client.decline_wallet_profile(token)
+    return "Dicta-Notes profile declined: the profile and all stored transcripts for this wallet were deleted."
 
 
 @mcp.tool()

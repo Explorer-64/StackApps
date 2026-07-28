@@ -198,6 +198,10 @@ Fully specified in:
   a new app's paid routes into the shared gateway — invariants, payTo pin,
   per-call cap, signature rules). That file has its own **Go** section;
   for a gateway join, hand **both** this spec and JOINING-THE-GATEWAY.md.
+  Its "Why the payTo pin exists" subsection documents an **active** address-
+  poisoning campaign against a competitor's customer list (observed
+  2026-07-27) and the full-string comparison rule that defeats it. Read it
+  before touching anything that signs a payment.
 
 The one thing worth restating here because it connects directly to Pillar 3:
 **every x402 route's price, description, and status must match what

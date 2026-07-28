@@ -97,6 +97,43 @@ file already defers release/deploy verification to it).
   stay in place (Cloud Run requirements — see global CLAUDE.md).
 - Do NOT create a new **suite** MCP server for the new app. Tools plug in here.
 
+### Why the payTo pin exists — address poisoning is live in this market
+
+Observed 2026-07-27 while profiling a competitor's on-chain customer list.
+Someone had generated vanity addresses matching that competitor's `payTo` at
+**both ends** and sent zero-value USDC transfers to its known customers:
+
+```
+real payTo    0x47d3394c…847f9dda
+lookalike     0x47d8ae95…d47f9dda    -> 6 customer wallets
+lookalike     0x47d3efcf…453f9dda    -> 4 customer wallets
+lookalike     0x47d3fd5c…2791dda     -> 15 customer wallets
+```
+
+The transfers carry no value. Their only purpose is to plant a near-identical
+address in the victim's transaction history, so the next payment copied from
+history — by a human, or by a script reading "the address we last paid" — goes
+to the attacker instead.
+
+Two consequences for this gateway:
+
+1. **Compare the full 42-character address. Never a truncated form.** A
+   first-four/last-four check is precisely what these addresses are built to
+   defeat. `SuiteX402Http`'s pin compares the whole string — keep it that way,
+   and never introduce a "looks right" shortcut in logging, UI, tests, or
+   documentation examples.
+2. **Never source `payTo` from transaction history, a block explorer, logs, or
+   an unpinned challenge.** The only trusted source is the `SUITE_PAY_TO`
+   constant in this package. A challenge is input to be checked against the
+   pin, never the origin of the value.
+
+Member apps inherit the exposure and cannot opt out of it: every 402 challenge
+publishes the suite payTo, and every settled payment publishes a customer
+wallet. Both lists are public and trivially harvested — the attack above was
+found by running the same wallet analysis anyone can run. The pin is what makes
+that harvesting useless against us, which is why it is an invariant rather than
+a recommendation.
+
 ---
 
 ## Part A — App side (the member app's repo, any stack)

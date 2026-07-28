@@ -44,10 +44,14 @@ class DictaX402Client:
         """Dicta API key (dn_live_...), held in session memory only."""
         return self._api_key
 
-    def _headers(self) -> dict[str, str]:
+    def _headers(self, *, create_profile: bool = True) -> dict[str, str]:
+        headers: dict[str, str] = {}
         if self._profile_token:
-            return {"X-Dicta-Token": self._profile_token}
-        return {}
+            headers["X-Dicta-Token"] = self._profile_token
+        if not create_profile:
+            # Opt out of the anonymous 60-day temp wallet profile entirely.
+            headers["X-Dicta-Profile"] = "none"
+        return headers
 
     def _extract_profile(self, response: httpx.Response) -> dict:
         extra: dict = {}
@@ -66,19 +70,23 @@ class DictaX402Client:
             self._api_key = api_key
         return extra
 
-    def transcribe(self, audio_url: str, *, store: bool = False) -> tuple[dict, dict]:
+    def transcribe(
+        self, audio_url: str, *, store: bool = False, create_profile: bool = True
+    ) -> tuple[dict, dict]:
         response = self._x402.post(
             self.TRANSCRIBE_URL,
             json={"audio_url": audio_url, "store": store},
-            headers=self._headers(),
+            headers=self._headers(create_profile=create_profile),
         )
         return response.json(), self._extract_profile(response)
 
-    def transcribe_long(self, audio_url: str, *, store: bool = False) -> tuple[dict, dict]:
+    def transcribe_long(
+        self, audio_url: str, *, store: bool = False, create_profile: bool = True
+    ) -> tuple[dict, dict]:
         response = self._x402.post(
             self.TRANSCRIBE_LONG_URL,
             json={"audio_url": audio_url, "store": store},
-            headers=self._headers(),
+            headers=self._headers(create_profile=create_profile),
         )
         return response.json(), self._extract_profile(response)
 
